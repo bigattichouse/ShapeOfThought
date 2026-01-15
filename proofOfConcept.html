@@ -1,0 +1,1080 @@
+import React, { useState, useEffect } from 'react';
+import { Play, Pause, RotateCcw, Brain, Zap, BarChart3 } from 'lucide-react';
+import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from 'recharts';
+
+const WordSortingNN = () => {
+  const [trainingData, setTrainingData] = useState([]);
+  const [network, setNetwork] = useState(null);
+  const [isTraining, setIsTraining] = useState(false);
+  const [epoch, setEpoch] = useState(0);
+  const [loss, setLoss] = useState(0);
+  const [testWord1, setTestWord1] = useState('');
+  const [testWord2, setTestWord2] = useState('');
+  const [prediction, setPrediction] = useState('');
+  const [accuracy, setAccuracy] = useState(0);
+  
+  // Vector space jump settings
+  const [useVectorJump, setUseVectorJump] = useState(false);
+  const [jumpFactor, setJumpFactor] = useState(10.0);
+  const [aggressiveMode, setAggressiveMode] = useState(true);
+  const [jumpSuccessRate, setJumpSuccessRate] = useState(0);
+  const [jumpStats, setJumpStats] = useState({ accepted: 0, total: 0 });
+  const [autoAdjustJump, setAutoAdjustJump] = useState(true);
+  const [successDirection, setSuccessDirection] = useState(null);
+  const [successBias, setSuccessBias] = useState(0.2);
+  const [emaDecay, setEmaDecay] = useState(0.9);
+  const [numCandidates, setNumCandidates] = useState(5);
+  const [randomSelectionRate, setRandomSelectionRate] = useState(0);
+  const [randomSelectionStats, setRandomSelectionStats] = useState({ randomWins: 0, total: 0 });
+  
+  // Benchmark mode
+  const [runBenchmark, setRunBenchmark] = useState(false);
+  const [benchmarkData, setBenchmarkData] = useState([]);
+  const [benchmarkProgress, setBenchmarkProgress] = useState(0);
+  const [finalAccuracies, setFinalAccuracies] = useState(null);
+
+  const words = [
+    'apple', 'beach', 'chair', 'dance', 'eagle', 'flame', 'grape', 'house', 'input',
+    'joker', 'knife', 'lemon', 'mouse', 'night', 'ocean', 'peace', 'queen', 'river',
+    'snake', 'table', 'under', 'voice', 'water', 'xenon', 'youth', 'zebra', 'stone',
+    'plant', 'cloud', 'dream', 'earth', 'field', 'glass', 'heart', 'image', 'juice',
+    'kings', 'light', 'metal', 'north', 'olive', 'paper', 'quest', 'radio', 'space',
+    'tiger', 'unity', 'video', 'wheat', 'amber', 'brick', 'crown', 'devil', 'ember',
+    'frost', 'ghost', 'honey', 'ivory', 'joint', 'karma', 'lance', 'magic', 'noble',
+    'onion', 'prime', 'quilt', 'ranch', 'storm', 'thumb', 'urban', 'vault', 'widow',
+    'yacht', 'zesty', 'actor', 'baker', 'cargo', 'depth', 'entry', 'focus', 'giant',
+    'happy', 'index', 'jelly', 'knots', 'laser', 'melon', 'ninja', 'orbit', 'pixel',
+    'quake', 'robot', 'solar', 'torch', 'ultra', 'valor', 'waves', 'xerox', 'yield'
+  ];
+
+  class NeuralNetwork {
+    constructor(inputSize, hiddenSize1, hiddenSize2, outputSize) {
+      this.weightsIH1 = this.randomMatrix(hiddenSize1, inputSize);
+      this.weightsH1H2 = this.randomMatrix(hiddenSize2, hiddenSize1);
+      this.weightsH2O = this.randomMatrix(outputSize, hiddenSize2);
+      this.biasH1 = this.randomMatrix(hiddenSize1, 1);
+      this.biasH2 = this.randomMatrix(hiddenSize2, 1);
+      this.biasO = this.randomMatrix(outputSize, 1);
+      this.learningRate = 0.1;
+    }
+
+    randomMatrix(rows, cols) {
+      const matrix = [];
+      for (let i = 0; i < rows; i++) {
+        matrix[i] = [];
+        for (let j = 0; j < cols; j++) {
+          matrix[i][j] = Math.random() * 2 - 1;
+        }
+      }
+      return matrix;
+    }
+
+    // Flatten network to vector
+    toVector() {
+      const vec = [];
+      this.weightsIH1.forEach(row => row.forEach(val => vec.push(val)));
+      this.weightsH1H2.forEach(row => row.forEach(val => vec.push(val)));
+      this.weightsH2O.forEach(row => row.forEach(val => vec.push(val)));
+      this.biasH1.forEach(row => row.forEach(val => vec.push(val)));
+      this.biasH2.forEach(row => row.forEach(val => vec.push(val)));
+      this.biasO.forEach(row => row.forEach(val => vec.push(val)));
+      return vec;
+    }
+
+    // Restore network from vector
+    fromVector(vec) {
+      let idx = 0;
+      const wih1Rows = this.weightsIH1.length;
+      const wih1Cols = this.weightsIH1[0].length;
+      const wh1h2Rows = this.weightsH1H2.length;
+      const wh1h2Cols = this.weightsH1H2[0].length;
+      const wh2oRows = this.weightsH2O.length;
+      const wh2oCols = this.weightsH2O[0].length;
+      
+      // Restore weightsIH1
+      for (let i = 0; i < wih1Rows; i++) {
+        for (let j = 0; j < wih1Cols; j++) {
+          this.weightsIH1[i][j] = vec[idx++];
+        }
+      }
+      
+      // Restore weightsH1H2
+      for (let i = 0; i < wh1h2Rows; i++) {
+        for (let j = 0; j < wh1h2Cols; j++) {
+          this.weightsH1H2[i][j] = vec[idx++];
+        }
+      }
+      
+      // Restore weightsH2O
+      for (let i = 0; i < wh2oRows; i++) {
+        for (let j = 0; j < wh2oCols; j++) {
+          this.weightsH2O[i][j] = vec[idx++];
+        }
+      }
+      
+      // Restore biasH1
+      for (let i = 0; i < this.biasH1.length; i++) {
+        this.biasH1[i][0] = vec[idx++];
+      }
+      
+      // Restore biasH2
+      for (let i = 0; i < this.biasH2.length; i++) {
+        this.biasH2[i][0] = vec[idx++];
+      }
+      
+      // Restore biasO
+      for (let i = 0; i < this.biasO.length; i++) {
+        this.biasO[i][0] = vec[idx++];
+      }
+    }
+
+    clone() {
+      const newNet = new NeuralNetwork(10, 32, 32, 10);
+      newNet.weightsIH1 = this.weightsIH1.map(row => [...row]);
+      newNet.weightsH1H2 = this.weightsH1H2.map(row => [...row]);
+      newNet.weightsH2O = this.weightsH2O.map(row => [...row]);
+      newNet.biasH1 = this.biasH1.map(row => [...row]);
+      newNet.biasH2 = this.biasH2.map(row => [...row]);
+      newNet.biasO = this.biasO.map(row => [...row]);
+      newNet.learningRate = this.learningRate;
+      return newNet;
+    }
+
+    sigmoid(x) {
+      return 1 / (1 + Math.exp(-x));
+    }
+
+    sigmoidDerivative(x) {
+      return x * (1 - x);
+    }
+
+    feedforward(inputArray) {
+      let inputs = inputArray.map(x => [x]);
+      
+      // First hidden layer
+      let hidden1 = this.matrixMultiply(this.weightsIH1, inputs);
+      hidden1 = this.matrixAdd(hidden1, this.biasH1);
+      hidden1 = hidden1.map(row => row.map(this.sigmoid));
+      
+      // Second hidden layer
+      let hidden2 = this.matrixMultiply(this.weightsH1H2, hidden1);
+      hidden2 = this.matrixAdd(hidden2, this.biasH2);
+      hidden2 = hidden2.map(row => row.map(this.sigmoid));
+      
+      // Output layer
+      let outputs = this.matrixMultiply(this.weightsH2O, hidden2);
+      outputs = this.matrixAdd(outputs, this.biasO);
+      outputs = outputs.map(row => row.map(this.sigmoid));
+      
+      return { hidden1, hidden2, outputs: outputs.map(row => row[0]) };
+    }
+
+    calculateLoss(samples) {
+      let totalLoss = 0;
+      samples.forEach(sample => {
+        const result = this.feedforward(sample.input);
+        const errors = sample.output.map((target, i) => Math.abs(target - result.outputs[i]));
+        totalLoss += errors.reduce((sum, e) => sum + e, 0) / errors.length;
+      });
+      return totalLoss / samples.length;
+    }
+
+    train(inputArray, targetArray) {
+      let inputs = inputArray.map(x => [x]);
+      
+      // Forward pass
+      let hidden1 = this.matrixMultiply(this.weightsIH1, inputs);
+      hidden1 = this.matrixAdd(hidden1, this.biasH1);
+      hidden1 = hidden1.map(row => row.map(this.sigmoid));
+      
+      let hidden2 = this.matrixMultiply(this.weightsH1H2, hidden1);
+      hidden2 = this.matrixAdd(hidden2, this.biasH2);
+      hidden2 = hidden2.map(row => row.map(this.sigmoid));
+      
+      let outputs = this.matrixMultiply(this.weightsH2O, hidden2);
+      outputs = this.matrixAdd(outputs, this.biasO);
+      outputs = outputs.map(row => row.map(this.sigmoid));
+      
+      // Calculate output errors
+      let targets = targetArray.map(x => [x]);
+      let outputErrors = this.matrixSubtract(targets, outputs);
+      
+      // Backprop output layer
+      let gradientsO = outputs.map(row => row.map(this.sigmoidDerivative));
+      gradientsO = this.matrixMultiplyElement(gradientsO, outputErrors);
+      gradientsO = this.matrixScale(gradientsO, this.learningRate);
+      
+      let hidden2T = this.matrixTranspose(hidden2);
+      let weightH2ODeltas = this.matrixMultiply(gradientsO, hidden2T);
+      
+      this.weightsH2O = this.matrixAdd(this.weightsH2O, weightH2ODeltas);
+      this.biasO = this.matrixAdd(this.biasO, gradientsO);
+      
+      // Backprop second hidden layer
+      let weightsH2OT = this.matrixTranspose(this.weightsH2O);
+      let hidden2Errors = this.matrixMultiply(weightsH2OT, outputErrors);
+      
+      let gradientsH2 = hidden2.map(row => row.map(this.sigmoidDerivative));
+      gradientsH2 = this.matrixMultiplyElement(gradientsH2, hidden2Errors);
+      gradientsH2 = this.matrixScale(gradientsH2, this.learningRate);
+      
+      let hidden1T = this.matrixTranspose(hidden1);
+      let weightH1H2Deltas = this.matrixMultiply(gradientsH2, hidden1T);
+      
+      this.weightsH1H2 = this.matrixAdd(this.weightsH1H2, weightH1H2Deltas);
+      this.biasH2 = this.matrixAdd(this.biasH2, gradientsH2);
+      
+      // Backprop first hidden layer
+      let weightsH1H2T = this.matrixTranspose(this.weightsH1H2);
+      let hidden1Errors = this.matrixMultiply(weightsH1H2T, hidden2Errors);
+      
+      let gradientsH1 = hidden1.map(row => row.map(this.sigmoidDerivative));
+      gradientsH1 = this.matrixMultiplyElement(gradientsH1, hidden1Errors);
+      gradientsH1 = this.matrixScale(gradientsH1, this.learningRate);
+      
+      let inputsT = this.matrixTranspose(inputs);
+      let weightIH1Deltas = this.matrixMultiply(gradientsH1, inputsT);
+      
+      this.weightsIH1 = this.matrixAdd(this.weightsIH1, weightIH1Deltas);
+      this.biasH1 = this.matrixAdd(this.biasH1, gradientsH1);
+      
+      return outputErrors.reduce((sum, row) => sum + Math.abs(row[0]), 0) / outputErrors.length;
+    }
+
+    matrixMultiply(a, b) {
+      const result = [];
+      for (let i = 0; i < a.length; i++) {
+        result[i] = [];
+        for (let j = 0; j < b[0].length; j++) {
+          let sum = 0;
+          for (let k = 0; k < a[0].length; k++) {
+            sum += a[i][k] * b[k][j];
+          }
+          result[i][j] = sum;
+        }
+      }
+      return result;
+    }
+
+    matrixAdd(a, b) {
+      return a.map((row, i) => row.map((val, j) => val + b[i][j]));
+    }
+
+    matrixSubtract(a, b) {
+      return a.map((row, i) => row.map((val, j) => val - b[i][j]));
+    }
+
+    matrixMultiplyElement(a, b) {
+      return a.map((row, i) => row.map((val, j) => val * b[i][j]));
+    }
+
+    matrixScale(a, scalar) {
+      return a.map(row => row.map(val => val * scalar));
+    }
+
+    matrixTranspose(matrix) {
+      return matrix[0].map((_, i) => matrix.map(row => row[i]));
+    }
+  }
+
+  const wordToVector = (word) => {
+    const vec = [];
+    for (let i = 0; i < 5; i++) {
+      vec.push((word.charCodeAt(i) - 97) / 25);
+    }
+    return vec;
+  };
+
+  const vectorToWord = (vec) => {
+    let word = '';
+    for (let i = 0; i < 5; i++) {
+      const charCode = Math.round(vec[i] * 25) + 97;
+      word += String.fromCharCode(Math.max(97, Math.min(122, charCode)));
+    }
+    return word;
+  };
+
+  const generateTrainingData = () => {
+    const data = [];
+    for (let i = 0; i < 100; i++) {
+      const w1 = words[Math.floor(Math.random() * words.length)];
+      const w2 = words[Math.floor(Math.random() * words.length)];
+      const sorted = [w1, w2].sort();
+      data.push({
+        input: [...wordToVector(w1), ...wordToVector(w2)],
+        output: [...wordToVector(sorted[0]), ...wordToVector(sorted[1])],
+        words: [w1, w2],
+        sorted: sorted
+      });
+    }
+    return data;
+  };
+
+  const runBenchmarkTest = async () => {
+    setRunBenchmark(true);
+    setBenchmarkData([]);
+    setBenchmarkProgress(0);
+    
+    const epochs = 100000;
+    const sampleInterval = 1000; // Sample every 1000 epochs
+    const updateInterval = 1000; // Update graph every 1000 epochs
+    const testData = generateTrainingData();
+    
+    // Arrays to accumulate results
+    const standardResults = [];
+    const vectorAggressiveResults = [];
+    const multiCandidateResults = [];
+    
+    // Small delay to let UI update
+    await new Promise(resolve => setTimeout(resolve, 50));
+    
+    // Test 1: Standard Backprop
+    let standardNet = new NeuralNetwork(10, 32, 32, 10);
+    
+    for (let e = 0; e < epochs; e++) {
+      const sample = testData[Math.floor(Math.random() * testData.length)];
+      standardNet.train(sample.input, sample.output);
+      
+      if (e % sampleInterval === 0) {
+        const loss = standardNet.calculateLoss(testData.slice(0, 20));
+        standardResults.push({ epoch: e, loss });
+      }
+      
+      // Update progress and graph periodically
+      if (e % updateInterval === 0 && e > 0) {
+        setBenchmarkProgress(Math.floor((e / epochs) * 25));
+        
+        // Update graph with partial results
+        const combined = standardResults.map((item, idx) => ({
+          epoch: item.epoch,
+          standard: item.loss,
+          vectorAgg: null,
+          vectorNonAgg: null,
+          bias: null
+        }));
+        setBenchmarkData(combined);
+        await new Promise(resolve => setTimeout(resolve, 0));
+      }
+    }
+    setBenchmarkProgress(25);
+    await new Promise(resolve => setTimeout(resolve, 50));
+    
+    // Test 2: Vector Space Jump - Aggressive (V2 must beat V1)
+    let vectorAggNet = new NeuralNetwork(10, 32, 32, 10);
+    let vectorAggJumpFactor = 10.0;
+    
+    for (let e = 0; e < epochs; e++) {
+      const miniBatch = [];
+      for (let i = 0; i < 10; i++) {
+        miniBatch.push(testData[Math.floor(Math.random() * testData.length)]);
+      }
+      
+      const v0 = vectorAggNet.toVector();
+      const netV1 = vectorAggNet.clone();
+      miniBatch.forEach(sample => netV1.train(sample.input, sample.output));
+      const v1 = netV1.toVector();
+      const lossV1 = netV1.calculateLoss(miniBatch);
+      
+      const direction = v1.map((val, i) => val - v0[i]);
+      const v2 = v1.map((val, i) => val + vectorAggJumpFactor * direction[i]);
+      
+      const netV2 = vectorAggNet.clone();
+      netV2.fromVector(v2);
+      const lossV2 = netV2.calculateLoss(miniBatch);
+      
+      if (lossV2 < lossV1) {
+        vectorAggNet = netV2;
+      } else {
+        vectorAggNet = netV1;
+        vectorAggJumpFactor = Math.max(0.05, vectorAggJumpFactor * 0.99);
+      }
+      
+      if (e % sampleInterval === 0) {
+        const loss = vectorAggNet.calculateLoss(testData.slice(0, 20));
+        vectorAggressiveResults.push({ epoch: e, loss });
+      }
+      
+      // Update progress and graph periodically
+      if (e % updateInterval === 0 && e > 0) {
+        setBenchmarkProgress(25 + Math.floor((e / epochs) * 25));
+        
+        // Update graph with partial results
+        const combined = standardResults.map((item, idx) => ({
+          epoch: item.epoch,
+          standard: item.loss,
+          vectorAgg: vectorAggressiveResults[idx]?.loss || null,
+          vectorNonAgg: null,
+          bias: null
+        }));
+        setBenchmarkData(combined);
+        await new Promise(resolve => setTimeout(resolve, 0));
+      }
+    }
+    setBenchmarkProgress(50);
+    await new Promise(resolve => setTimeout(resolve, 50));
+    
+    // Test 3: Vector Space Jump - Non-Aggressive (V2 must beat V0)
+    let vectorNonAggNet = new NeuralNetwork(10, 32, 32, 10);
+    let vectorNonAggJumpFactor = 10.0;
+    
+    for (let e = 0; e < epochs; e++) {
+      const miniBatch = [];
+      for (let i = 0; i < 10; i++) {
+        miniBatch.push(testData[Math.floor(Math.random() * testData.length)]);
+      }
+      
+      const v0 = vectorNonAggNet.toVector();
+      const lossV0 = vectorNonAggNet.calculateLoss(miniBatch);
+      const netV1 = vectorNonAggNet.clone();
+      miniBatch.forEach(sample => netV1.train(sample.input, sample.output));
+      const v1 = netV1.toVector();
+      
+      const direction = v1.map((val, i) => val - v0[i]);
+      const v2 = v1.map((val, i) => val + vectorNonAggJumpFactor * direction[i]);
+      
+      const netV2 = vectorNonAggNet.clone();
+      netV2.fromVector(v2);
+      const lossV2 = netV2.calculateLoss(miniBatch);
+      
+      if (lossV2 < lossV0) {
+        vectorNonAggNet = netV2;
+      } else {
+        vectorNonAggNet = netV1;
+        vectorNonAggJumpFactor = Math.max(0.05, vectorNonAggJumpFactor * 0.99);
+      }
+      
+      if (e % sampleInterval === 0) {
+        const loss = vectorNonAggNet.calculateLoss(testData.slice(0, 20));
+        vectorNonAggResults.push({ epoch: e, loss });
+      }
+      
+      // Update progress and graph periodically
+      if (e % updateInterval === 0 && e > 0) {
+        setBenchmarkProgress(50 + Math.floor((e / epochs) * 25));
+        
+        // Update graph with partial results
+        const combined = standardResults.map((item, idx) => ({
+          epoch: item.epoch,
+          standard: item.loss,
+          vectorAgg: vectorAggressiveResults[idx]?.loss || null,
+          vectorNonAgg: vectorNonAggResults[idx]?.loss || null,
+          bias: null
+        }));
+        setBenchmarkData(combined);
+        await new Promise(resolve => setTimeout(resolve, 0));
+      }
+    }
+    setBenchmarkProgress(75);
+    await new Promise(resolve => setTimeout(resolve, 50));
+    
+    // Test 4: Vector Space Jump with Success Bias
+    let biasNet = new NeuralNetwork(10, 32, 32, 10);
+    let biasJumpFactor = 10.0;
+    let biasSuccessDir = null;
+    const biasAmount = 0.2;
+    const decay = 0.9;
+    
+    for (let e = 0; e < epochs; e++) {
+      const miniBatch = [];
+      for (let i = 0; i < 10; i++) {
+        miniBatch.push(testData[Math.floor(Math.random() * testData.length)]);
+      }
+      
+      const v0 = biasNet.toVector();
+      const netV1 = biasNet.clone();
+      miniBatch.forEach(sample => netV1.train(sample.input, sample.output));
+      const v1 = netV1.toVector();
+      const lossV1 = netV1.calculateLoss(miniBatch);
+      
+      const direction = v1.map((val, i) => val - v0[i]);
+      let v2 = v1.map((val, i) => val + biasJumpFactor * direction[i]);
+      
+      if (biasSuccessDir) {
+        v2 = v2.map((val, i) => val + biasAmount * biasSuccessDir[i]);
+      }
+      
+      const netV2 = biasNet.clone();
+      netV2.fromVector(v2);
+      const lossV2 = netV2.calculateLoss(miniBatch);
+      
+      if (lossV2 < lossV1) {
+        biasNet = netV2;
+        const v2Direction = v2.map((val, i) => val - v1[i]);
+        if (biasSuccessDir === null) {
+          biasSuccessDir = v2Direction;
+        } else {
+          biasSuccessDir = biasSuccessDir.map((val, i) => 
+            decay * val + (1 - decay) * v2Direction[i]
+          );
+        }
+      } else {
+        biasNet = netV1;
+        biasJumpFactor = Math.max(0.05, biasJumpFactor * 0.99);
+      }
+      
+      if (e % sampleInterval === 0) {
+        const loss = biasNet.calculateLoss(testData.slice(0, 20));
+        biasResults.push({ epoch: e, loss });
+      }
+      
+      // Update progress and graph periodically
+      if (e % updateInterval === 0 && e > 0) {
+        setBenchmarkProgress(75 + Math.floor((e / epochs) * 25));
+        
+        // Update graph with partial results
+        const combined = standardResults.map((item, idx) => ({
+          epoch: item.epoch,
+          standard: item.loss,
+          vectorAgg: vectorAggressiveResults[idx]?.loss || null,
+          vectorNonAgg: vectorNonAggResults[idx]?.loss || null,
+          bias: biasResults[idx]?.loss || null
+        }));
+        setBenchmarkData(combined);
+        await new Promise(resolve => setTimeout(resolve, 0));
+      }
+    }
+    setBenchmarkProgress(100);
+    
+    // Calculate final accuracy for all four networks
+    const calculateAccuracy = (net) => {
+      let correct = 0;
+      for (let i = 0; i < testData.length; i++) {
+        const sample = testData[i];
+        const result = net.feedforward(sample.input);
+        const predicted = vectorToWord(result.outputs.slice(0, 5)) + vectorToWord(result.outputs.slice(5));
+        const expected = sample.sorted.join('');
+        if (predicted === expected) correct++;
+      }
+      return correct / testData.length;
+    };
+    
+    const finalAccuracies = {
+      standard: calculateAccuracy(standardNet),
+      vectorAgg: calculateAccuracy(vectorAggNet),
+      multiCandidate: calculateAccuracy(multiCandidateNet)
+    };
+    
+    // Final combined results with accuracies
+    const combined = standardResults.map((item, idx) => ({
+      epoch: item.epoch,
+      standard: item.loss,
+      vectorAgg: vectorAggressiveResults[idx]?.loss || null,
+      multiCandidate: multiCandidateResults[idx]?.loss || null
+    }));
+    
+    setBenchmarkData(combined);
+    
+    // Store final accuracies separately for display
+    setFinalAccuracies(finalAccuracies);
+    setRunBenchmark(false);
+  };
+
+  useEffect(() => {
+    const data = generateTrainingData();
+    setTrainingData(data);
+    setNetwork(new NeuralNetwork(10, 32, 32, 10));
+  }, []);
+
+  const vectorSpaceJumpStep = (currentNet, miniBatch) => {
+    // V0 = current network
+    const v0 = currentNet.toVector();
+    const lossV0 = currentNet.calculateLoss(miniBatch);
+    
+    // Clone and train to get V1
+    const netV1 = currentNet.clone();
+    miniBatch.forEach(sample => {
+      netV1.train(sample.input, sample.output);
+    });
+    const v1 = netV1.toVector();
+    const lossV1 = netV1.calculateLoss(miniBatch);
+    
+    // Calculate direction and distance
+    const direction = v1.map((val, i) => val - v0[i]);
+    const distance = Math.sqrt(direction.reduce((sum, d) => sum + d * d, 0)) * jumpFactor;
+    
+    // Generate random unit vector
+    const randomUnitVector = () => {
+      const vec = v1.map(() => Math.random() * 2 - 1);
+      const mag = Math.sqrt(vec.reduce((sum, v) => sum + v * v, 0));
+      return vec.map(v => v / mag);
+    };
+    
+    // Generate candidate points
+    const candidates = [];
+    
+    // Candidate 1: Original gradient direction (V2)
+    const v2Original = v1.map((val, i) => val + jumpFactor * direction[i]);
+    candidates.push({ vector: v2Original, label: 'gradient' });
+    
+    // Candidates 2-N: Random directions on hypersphere
+    for (let i = 1; i < numCandidates; i++) {
+      const randomDir = randomUnitVector();
+      const candidateVec = v1.map((val, j) => val + distance * randomDir[j]);
+      candidates.push({ vector: candidateVec, label: `random${i}` });
+    }
+    
+    // Evaluate all candidates
+    let bestCandidate = null;
+    let bestLoss = Infinity;
+    let bestIndex = -1;
+    
+    candidates.forEach((candidate, idx) => {
+      const netCandidate = currentNet.clone();
+      netCandidate.fromVector(candidate.vector);
+      const loss = netCandidate.calculateLoss(miniBatch);
+      
+      if (loss < bestLoss) {
+        bestLoss = loss;
+        bestCandidate = { ...candidate, network: netCandidate, loss };
+        bestIndex = idx;
+      }
+    });
+    
+    // Decide which network to accept
+    let acceptedNet;
+    let jumpAccepted = false;
+    let randomWasSelected = bestIndex > 0; // True if any random direction won (not gradient)
+    
+    if (aggressiveMode) {
+      // Only accept best candidate if better than V1
+      if (bestLoss < lossV1) {
+        acceptedNet = bestCandidate.network;
+        jumpAccepted = true;
+      } else {
+        acceptedNet = netV1;
+        randomWasSelected = false; // No jump accepted, so no random selection
+      }
+    } else {
+      // Accept best candidate if better than V0
+      if (bestLoss < lossV0) {
+        acceptedNet = bestCandidate.network;
+        jumpAccepted = true;
+      } else {
+        acceptedNet = netV1;
+        randomWasSelected = false;
+      }
+    }
+    
+    // Update success direction if jump was accepted
+    let newSuccessDirection = successDirection;
+    if (jumpAccepted) {
+      const acceptedVec = acceptedNet.toVector();
+      const jumpDirection = acceptedVec.map((val, i) => val - v1[i]);
+      if (successDirection === null) {
+        newSuccessDirection = jumpDirection;
+      } else {
+        newSuccessDirection = successDirection.map((val, i) => 
+          emaDecay * val + (1 - emaDecay) * jumpDirection[i]
+        );
+      }
+    }
+    
+    return { 
+      network: acceptedNet, 
+      loss: acceptedNet.calculateLoss(miniBatch),
+      jumpAccepted,
+      randomWasSelected,
+      newSuccessDirection
+    };
+  };
+
+  useEffect(() => {
+    let interval;
+    if (isTraining && network) {
+      interval = setInterval(() => {
+        if (useVectorJump) {
+          // Vector space jump training
+          const miniBatch = [];
+          for (let i = 0; i < 10; i++) {
+            miniBatch.push(trainingData[Math.floor(Math.random() * trainingData.length)]);
+          }
+          
+          const result = vectorSpaceJumpStep(network, miniBatch);
+          setNetwork(result.network);
+          setLoss(result.loss);
+          
+          // Update success direction
+          if (result.newSuccessDirection !== undefined) {
+            setSuccessDirection(result.newSuccessDirection);
+          }
+          
+          // Auto-adjust jump factor on failure
+          if (autoAdjustJump && !result.jumpAccepted) {
+            setJumpFactor(prev => Math.max(0.05, prev * 0.99));
+          }
+          
+          setJumpStats(prev => {
+            const newStats = {
+              accepted: prev.accepted + (result.jumpAccepted ? 1 : 0),
+              total: prev.total + 1
+            };
+            setJumpSuccessRate(newStats.accepted / newStats.total);
+            return newStats;
+          });
+          
+          // Track random direction selections
+          setRandomSelectionStats(prev => {
+            const newStats = {
+              randomWins: prev.randomWins + (result.randomWasSelected ? 1 : 0),
+              total: prev.total + 1
+            };
+            setRandomSelectionRate(newStats.randomWins / newStats.total);
+            return newStats;
+          });
+          
+        } else {
+          // Standard backpropagation
+          let totalLoss = 0;
+          for (let i = 0; i < 10; i++) {
+            const sample = trainingData[Math.floor(Math.random() * trainingData.length)];
+            totalLoss += network.train(sample.input, sample.output);
+          }
+          setLoss(totalLoss / 10);
+        }
+        
+        setEpoch(prev => prev + 1);
+
+        // Calculate accuracy every 100 epochs
+        if (epoch % 100 === 0) {
+          let correct = 0;
+          for (let i = 0; i < 20; i++) {
+            const sample = trainingData[i];
+            const result = network.feedforward(sample.input);
+            const predicted = vectorToWord(result.outputs.slice(0, 5)) + vectorToWord(result.outputs.slice(5));
+            const expected = sample.sorted.join('');
+            if (predicted === expected) correct++;
+          }
+          setAccuracy(correct / 20);
+        }
+      }, 10);
+    }
+    return () => clearInterval(interval);
+  }, [isTraining, network, epoch, trainingData, useVectorJump, jumpFactor, aggressiveMode, autoAdjustJump]);
+
+  const testNetwork = () => {
+    if (!network || testWord1.length !== 5 || testWord2.length !== 5) return;
+    
+    const input = [...wordToVector(testWord1.toLowerCase()), ...wordToVector(testWord2.toLowerCase())];
+    const result = network.feedforward(input);
+    const word1 = vectorToWord(result.outputs.slice(0, 5));
+    const word2 = vectorToWord(result.outputs.slice(5));
+    setPrediction(`${word1} ${word2}`);
+  };
+
+  const reset = () => {
+    setNetwork(new NeuralNetwork(10, 32, 32, 10));
+    setEpoch(0);
+    setLoss(0);
+    setAccuracy(0);
+    setPrediction('');
+    setJumpStats({ accepted: 0, total: 0 });
+    setJumpSuccessRate(0);
+    setJumpFactor(10.0);
+    setSuccessDirection(null);
+    setRandomSelectionStats({ randomWins: 0, total: 0 });
+    setRandomSelectionRate(0);
+  };
+
+  return (
+    <div className="w-full max-w-6xl mx-auto p-6 bg-gradient-to-br from-blue-50 to-indigo-50 rounded-lg shadow-lg">
+      <div className="flex items-center gap-3 mb-6">
+        <Brain className="text-indigo-600" size={32} />
+        <h1 className="text-3xl font-bold text-gray-800">Word Sorting Neural Network</h1>
+      </div>
+
+      {/* Benchmark Section */}
+      <div className="bg-white rounded-lg p-6 mb-6 shadow">
+        <h2 className="text-xl font-semibold mb-4 text-gray-700 flex items-center gap-2">
+          <BarChart3 size={20} className="text-purple-500" />
+          Performance Benchmark
+        </h2>
+        
+        <div className="mb-4">
+          <button
+            onClick={runBenchmarkTest}
+            disabled={runBenchmark}
+            className="flex items-center gap-2 px-6 py-3 bg-purple-600 text-white rounded-lg hover:bg-purple-700 transition disabled:opacity-50 disabled:cursor-not-allowed"
+          >
+            <BarChart3 size={20} />
+            {runBenchmark ? 'Running Benchmark...' : 'Run 100k Epoch Comparison'}
+          </button>
+          <div className="text-xs text-gray-600 mt-2">
+            Compares: Standard Backprop vs Vector Jump (Aggressive) vs Multi-Candidate Sampling
+          </div>
+          
+          {runBenchmark && (
+            <div className="mt-4">
+              <div className="flex items-center justify-between mb-2">
+                <span className="text-sm font-medium text-gray-700">Progress: {benchmarkProgress}%</span>
+                <span className="text-xs text-gray-500">
+                  {benchmarkProgress < 33 && 'Testing Standard Backprop...'}
+                  {benchmarkProgress >= 33 && benchmarkProgress < 67 && 'Testing Vector Jump (Aggressive)...'}
+                  {benchmarkProgress >= 67 && benchmarkProgress < 100 && 'Testing Multi-Candidate Sampling...'}
+                  {benchmarkProgress === 100 && 'Complete!'}
+                </span>
+              </div>
+              <div className="w-full bg-gray-200 rounded-full h-3 overflow-hidden">
+                <div 
+                  className="bg-purple-600 h-3 rounded-full transition-all duration-300 ease-out"
+                  style={{ width: `${benchmarkProgress}%` }}
+                />
+              </div>
+            </div>
+          )}
+        </div>
+
+        {benchmarkData.length > 0 && (
+          <div className="mt-4">
+            <ResponsiveContainer width="100%" height={400}>
+              <LineChart data={benchmarkData}>
+                <CartesianGrid strokeDasharray="3 3" />
+                <XAxis dataKey="epoch" label={{ value: 'Epoch', position: 'insideBottom', offset: -5 }} />
+                <YAxis label={{ value: 'Loss', angle: -90, position: 'insideLeft' }} />
+                <Tooltip />
+                <Legend />
+                <Line type="monotone" dataKey="standard" stroke="#8884d8" name="Standard Backprop" strokeWidth={2} dot={false} />
+                <Line type="monotone" dataKey="vectorAgg" stroke="#82ca9d" name="Vector Jump (Aggressive)" strokeWidth={2} dot={false} />
+                <Line type="monotone" dataKey="multiCandidate" stroke="#ffc658" name="Multi-Candidate Sampling" strokeWidth={2} dot={false} />
+              </LineChart>
+            </ResponsiveContainer>
+            
+            <div className="mt-4 grid grid-cols-3 gap-4">
+              <div className="bg-blue-50 p-3 rounded">
+                <div className="text-sm font-medium text-blue-800">Standard Backprop</div>
+                <div className="text-2xl font-bold text-blue-600">
+                  {benchmarkData[benchmarkData.length - 1]?.standard?.toFixed(4) || 'N/A'}
+                </div>
+                <div className="text-xs text-gray-600">Final Loss</div>
+                {finalAccuracies && (
+                  <div className="mt-2 text-lg font-semibold text-blue-700">
+                    {(finalAccuracies.standard * 100).toFixed(1)}%
+                  </div>
+                )}
+                {finalAccuracies && <div className="text-xs text-gray-600">Accuracy</div>}
+              </div>
+              <div className="bg-green-50 p-3 rounded">
+                <div className="text-sm font-medium text-green-800">Vector (Aggressive)</div>
+                <div className="text-2xl font-bold text-green-600">
+                  {benchmarkData[benchmarkData.length - 1]?.vectorAgg?.toFixed(4) || 'N/A'}
+                </div>
+                <div className="text-xs text-gray-600">Final Loss</div>
+                {finalAccuracies && (
+                  <div className="mt-2 text-lg font-semibold text-green-700">
+                    {(finalAccuracies.vectorAgg * 100).toFixed(1)}%
+                  </div>
+                )}
+                {finalAccuracies && <div className="text-xs text-gray-600">Accuracy</div>}
+              </div>
+              <div className="bg-yellow-50 p-3 rounded">
+                <div className="text-sm font-medium text-yellow-800">Multi-Candidate Sampling</div>
+                <div className="text-2xl font-bold text-yellow-600">
+                  {benchmarkData[benchmarkData.length - 1]?.multiCandidate?.toFixed(4) || 'N/A'}
+                </div>
+                <div className="text-xs text-gray-600">Final Loss</div>
+                {finalAccuracies && (
+                  <div className="mt-2 text-lg font-semibold text-yellow-700">
+                    {(finalAccuracies.multiCandidate * 100).toFixed(1)}%
+                  </div>
+                )}
+                {finalAccuracies && <div className="text-xs text-gray-600">Accuracy</div>}
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Training Mode Selection */}
+      <div className="bg-white rounded-lg p-6 mb-6 shadow">
+        <h2 className="text-xl font-semibold mb-4 text-gray-700 flex items-center gap-2">
+          <Zap size={20} className="text-yellow-500" />
+          Training Mode
+        </h2>
+        
+        <div className="flex items-center gap-4 mb-4">
+          <label className="flex items-center gap-2 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={useVectorJump}
+              onChange={(e) => setUseVectorJump(e.target.checked)}
+              className="w-5 h-5"
+            />
+            <span className="font-semibold">Vector Space Jump Mode</span>
+          </label>
+        </div>
+
+        {useVectorJump && (
+          <div className="space-y-4 bg-indigo-50 p-4 rounded-lg">
+            <div>
+              <label className="flex items-center gap-2 cursor-pointer mb-2">
+                <input
+                  type="checkbox"
+                  checked={autoAdjustJump}
+                  onChange={(e) => setAutoAdjustJump(e.target.checked)}
+                  className="w-4 h-4"
+                />
+                <span className="text-sm font-medium">Auto-Adjust Jump Factor</span>
+              </label>
+              <div className="text-xs text-gray-600 ml-6 mb-3">
+                Starts at 10x, reduces by 1% on each failed jump (min 0.05)
+              </div>
+              
+              <label className="block text-sm font-medium text-gray-700 mb-2">
+                Jump Factor: {jumpFactor.toFixed(2)}
+              </label>
+              <input
+                type="range"
+                min="0.05"
+                max="10.0"
+                step="0.05"
+                value={jumpFactor}
+                onChange={(e) => setJumpFactor(parseFloat(e.target.value))}
+                disabled={autoAdjustJump}
+                className="w-full disabled:opacity-50"
+              />
+              <div className="text-xs text-gray-600 mt-1">
+                {autoAdjustJump ? "Automatically adjusted during training" : "How far to extrapolate beyond V₁ (up to 10x the step)"}
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-2">
+                Candidate Points: {numCandidates}
+              </label>
+              <input
+                type="range"
+                min="2"
+                max="10"
+                step="1"
+                value={numCandidates}
+                onChange={(e) => setNumCandidates(parseInt(e.target.value))}
+                className="w-full"
+              />
+              <div className="text-xs text-gray-600 mt-1">
+                Number of directions to sample (1 gradient + {numCandidates - 1} random)
+              </div>
+            </div>
+
+            <div>
+              <label className="flex items-center gap-2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={aggressiveMode}
+                  onChange={(e) => setAggressiveMode(e.target.checked)}
+                  className="w-4 h-4"
+                />
+                <span className="text-sm font-medium">Aggressive Mode</span>
+              </label>
+              <div className="text-xs text-gray-600 mt-1 ml-6">
+                {aggressiveMode 
+                  ? "Only accept best candidate if better than V₁" 
+                  : "Accept best candidate if better than V₀"}
+              </div>
+            </div>
+            
+            {successDirection && (
+              <div className="bg-green-50 p-3 rounded border border-green-200">
+                <div className="text-xs font-medium text-green-800">
+                  ✓ Success direction initialized
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+      
+      <div className="bg-white rounded-lg p-6 mb-6 shadow">
+        <h2 className="text-xl font-semibold mb-4 text-gray-700">Training Progress</h2>
+        <div className={`grid gap-4 mb-4 ${useVectorJump ? 'grid-cols-5' : 'grid-cols-3'}`}>
+          <div className="bg-blue-100 p-4 rounded">
+            <div className="text-sm text-gray-600">Epoch</div>
+            <div className="text-2xl font-bold text-blue-600">{epoch}</div>
+          </div>
+          <div className="bg-green-100 p-4 rounded">
+            <div className="text-sm text-gray-600">Loss</div>
+            <div className="text-2xl font-bold text-green-600">{loss.toFixed(4)}</div>
+          </div>
+          <div className="bg-purple-100 p-4 rounded">
+            <div className="text-sm text-gray-600">Accuracy</div>
+            <div className="text-2xl font-bold text-purple-600">{(accuracy * 100).toFixed(1)}%</div>
+          </div>
+          {useVectorJump && (
+            <>
+              <div className="bg-yellow-100 p-4 rounded">
+                <div className="text-sm text-gray-600">Jump Success</div>
+                <div className="text-2xl font-bold text-yellow-600">{(jumpSuccessRate * 100).toFixed(1)}%</div>
+              </div>
+              <div className="bg-orange-100 p-4 rounded">
+                <div className="text-sm text-gray-600">Random Selected</div>
+                <div className="text-2xl font-bold text-orange-600">{(randomSelectionRate * 100).toFixed(1)}%</div>
+              </div>
+            </>
+          )}
+        </div>
+        
+        <div className="flex gap-3">
+          <button
+            onClick={() => setIsTraining(!isTraining)}
+            className="flex items-center gap-2 px-6 py-3 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition"
+          >
+            {isTraining ? <Pause size={20} /> : <Play size={20} />}
+            {isTraining ? 'Pause' : 'Start'} Training
+          </button>
+          <button
+            onClick={reset}
+            className="flex items-center gap-2 px-6 py-3 bg-gray-600 text-white rounded-lg hover:bg-gray-700 transition"
+          >
+            <RotateCcw size={20} />
+            Reset
+          </button>
+        </div>
+      </div>
+
+      <div className="bg-white rounded-lg p-6 shadow">
+        <h2 className="text-xl font-semibold mb-4 text-gray-700">Test the Network</h2>
+        <div className="flex gap-3 mb-4">
+          <input
+            type="text"
+            maxLength="5"
+            placeholder="Word 1"
+            value={testWord1}
+            onChange={(e) => setTestWord1(e.target.value.toLowerCase())}
+            className="flex-1 px-4 py-2 border-2 border-gray-300 rounded-lg focus:border-indigo-500 focus:outline-none"
+          />
+          <input
+            type="text"
+            maxLength="5"
+            placeholder="Word 2"
+            value={testWord2}
+            onChange={(e) => setTestWord2(e.target.value.toLowerCase())}
+            className="flex-1 px-4 py-2 border-2 border-gray-300 rounded-lg focus:border-indigo-500 focus:outline-none"
+          />
+          <button
+            onClick={testNetwork}
+            className="px-6 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 transition"
+          >
+            Sort
+          </button>
+        </div>
+        {prediction && (
+          <div className="bg-indigo-100 p-4 rounded-lg">
+            <div className="text-sm text-gray-600 mb-1">Network Prediction:</div>
+            <div className="text-xl font-bold text-indigo-700">{prediction}</div>
+          </div>
+        )}
+      </div>
+
+      <div className="mt-6 bg-white rounded-lg p-4 shadow">
+        <h3 className="font-semibold text-gray-700 mb-2">Sample Training Data (first 5):</h3>
+        <div className="text-sm text-gray-600 space-y-1">
+          {trainingData.slice(0, 5).map((d, i) => (
+            <div key={i}>
+              {d.words.join(' + ')} → {d.sorted.join(' ')}
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+};
+
+export default WordSortingNN;

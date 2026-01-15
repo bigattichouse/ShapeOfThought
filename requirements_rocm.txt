@@ -1,0 +1,14 @@
+# ROCm-Accelerated Vectorspace Training Requirements
+# Simplified version using standard PyTorch
+
+# Standard PyTorch (will use ROCm if available)
+torch>=2.4.0
+numpy>=1.24.0
+matplotlib>=3.7.0
+
+# Optional: For enhanced monitoring
+psutil
+
+# Note: For full ROCm acceleration, install PyTorch ROCm build:
+# pip install torch==2.4.1+rocm6.0 -f https://download.pytorch.org/whl/torch_stable.html
+# See ../rocm/ directory for complete setup instructions

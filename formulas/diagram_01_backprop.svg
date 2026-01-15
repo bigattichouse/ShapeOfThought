@@ -1,0 +1,92 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg width="400" height="300" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <style>
+      .title { font-family: Arial, sans-serif; font-size: 16px; font-weight: bold; fill: #2c3e50; }
+      .axis-label { font-family: Arial, sans-serif; font-size: 12px; fill: #666; }
+      .network-line { stroke: #7f8c8d; stroke-width: 1.5; fill: none; }
+      .node { fill: #ecf0f1; stroke: #bdc3c7; stroke-width: 1; }
+      .gradient-arrow { stroke: #e74c3c; stroke-width: 2; fill: #e74c3c; }
+    </style>
+  </defs>
+  
+  <!-- Background -->
+  <rect width="400" height="300" fill="#fefefe"/>
+  
+  <!-- Title -->
+  <text x="200" y="25" text-anchor="middle" class="title">Method 1: Standard Backpropagation</text>
+  
+  <!-- Coordinate axes -->
+  <line x1="50" y1="250" x2="350" y2="250" stroke="#bdc3c7" stroke-width="1"/>
+  <line x1="50" y1="250" x2="50" y2="50" stroke="#bdc3c7" stroke-width="1"/>
+  
+  <!-- Axis labels -->
+  <text x="200" y="275" text-anchor="middle" class="axis-label">Parameter Space θ₁</text>
+  <text x="25" y="150" text-anchor="middle" class="axis-label" transform="rotate(-90, 25, 150)">Parameter Space θ₂</text>
+  
+  <!-- Origin -->
+  <circle cx="50" cy="250" r="2" fill="#2c3e50"/>
+  <text x="40" y="265" class="axis-label">0</text>
+  
+  <!-- Neural network position -->
+  <circle cx="180" cy="150" r="6" fill="#3498db" stroke="#2980b9" stroke-width="2"/>
+  
+  <!-- Gradient arrow pointing backward (showing direction of update) -->
+  <defs>
+    <marker id="arrowhead" markerWidth="10" markerHeight="7" 
+     refX="9" refY="3.5" orient="auto">
+      <polygon points="0 0, 10 3.5, 0 7" class="gradient-arrow" />
+    </marker>
+  </defs>
+  
+  <line x1="180" y1="150" x2="130" y2="180" 
+        stroke="#e74c3c" stroke-width="2" 
+        marker-end="url(#arrowhead)"/>
+  
+  <!-- Gradient label -->
+  <text x="140" y="200" class="axis-label" fill="#e74c3c">∇L(θ)</text>
+  
+  <!-- Zoomed network view -->
+  <g transform="translate(280, 60)">
+    <!-- Background circle -->
+    <circle cx="50" cy="50" r="45" fill="#ecf0f1" stroke="#bdc3c7" stroke-width="1"/>
+    
+    <!-- Triangle pointer from main point -->
+    <line x1="0" y1="50" x2="-100" y2="90" stroke="#95a5a6" stroke-width="1" stroke-dasharray="2,2"/>
+    
+    <!-- Neural network diagram (2-3-2) -->
+    <!-- Input layer -->
+    <rect x="10" y="30" width="8" height="8" class="node"/>
+    <rect x="10" y="55" width="8" height="8" class="node"/>
+    
+    <!-- Hidden layer -->
+    <rect x="40" y="20" width="8" height="8" class="node"/>
+    <rect x="40" y="40" width="8" height="8" class="node"/>
+    <rect x="40" y="60" width="8" height="8" class="node"/>
+    
+    <!-- Output layer -->
+    <rect x="70" y="35" width="8" height="8" class="node"/>
+    <rect x="70" y="55" width="8" height="8" class="node"/>
+    
+    <!-- Connections -->
+    <line x1="18" y1="34" x2="40" y2="24" class="network-line"/>
+    <line x1="18" y1="34" x2="40" y2="44" class="network-line"/>
+    <line x1="18" y1="34" x2="40" y2="64" class="network-line"/>
+    <line x1="18" y1="59" x2="40" y2="24" class="network-line"/>
+    <line x1="18" y1="59" x2="40" y2="44" class="network-line"/>
+    <line x1="18" y1="59" x2="40" y2="64" class="network-line"/>
+    
+    <line x1="48" y1="24" x2="70" y2="39" class="network-line"/>
+    <line x1="48" y1="24" x2="70" y2="59" class="network-line"/>
+    <line x1="48" y1="44" x2="70" y2="39" class="network-line"/>
+    <line x1="48" y1="44" x2="70" y2="59" class="network-line"/>
+    <line x1="48" y1="64" x2="70" y2="39" class="network-line"/>
+    <line x1="48" y1="64" x2="70" y2="59" class="network-line"/>
+    
+    <!-- Label -->
+    <text x="50" y="90" text-anchor="middle" class="axis-label">Neural Network</text>
+  </g>
+  
+  <!-- Method description -->
+  <text x="50" y="290" class="axis-label">Updates parameters incrementally following gradient direction</text>
+</svg>

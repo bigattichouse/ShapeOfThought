@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg width="200" height="80" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <style>
+      .formula { font-family: 'Times New Roman', serif; font-size: 24px; fill: #2c3e50; }
+      .subscript { font-size: 18px; }
+      .symbol { font-style: italic; }
+    </style>
+  </defs>
+  
+  <!-- Background -->
+  <rect width="200" height="80" fill="#f8f9fa" stroke="#dee2e6" stroke-width="1" rx="5"/>
+  
+  <!-- Formula: Δθ = θ_t - θ_{t-1} -->
+  <text x="100" y="45" text-anchor="middle" class="formula">
+    <tspan dx="0">Δ</tspan><tspan class="symbol">θ</tspan><tspan dx="5"> = </tspan>
+    <tspan class="symbol" dx="5">θ</tspan><tspan class="subscript" dy="8" dx="-2">t</tspan><tspan dy="-8" dx="5"> - </tspan>
+    <tspan class="symbol" dx="5">θ</tspan><tspan class="subscript" dy="8" dx="-2">t-1</tspan>
+  </text>
+  
+  <!-- Label -->
+  <text x="100" y="70" text-anchor="middle" style="font-size: 12px; fill: #6c757d;">Gradient Direction</text>
+</svg>

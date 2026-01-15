@@ -1,0 +1,32 @@
+{
+  "training_config": {
+    "layer_sizes": [
+      10,
+      2048,
+      1024,
+      512,
+      256,
+      128,
+      10
+    ],
+    "device": "cuda",
+    "gpu_available": true
+  },
+  "results": {
+    "standard_backprop": {
+      "final_loss": 0.6545582674443722,
+      "final_accuracy": 0.53,
+      "time_elapsed": 4256.752446174622
+    },
+    "vector_jump": {
+      "final_loss": 0.03871208201162517,
+      "final_accuracy": 0.81,
+      "time_elapsed": 11029.955794095993
+    },
+    "full_integrated": {
+      "final_loss": 0.046690441109240054,
+      "final_accuracy": 0.835,
+      "time_elapsed": 21056.298804283142
+    }
+  }
+}

@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg width="350" height="80" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <style>
+      .formula { font-family: 'Times New Roman', serif; font-size: 24px; fill: #2c3e50; }
+      .subscript { font-size: 18px; }
+      .symbol { font-style: italic; }
+    </style>
+  </defs>
+  
+  <!-- Background -->
+  <rect width="350" height="80" fill="#f8f9fa" stroke="#dee2e6" stroke-width="1" rx="5"/>
+  
+  <!-- Formula: θ_candidate = θ_current + λ·Δθ -->
+  <text x="175" y="45" text-anchor="middle" class="formula">
+    <tspan class="symbol">θ</tspan><tspan class="subscript" dy="8" dx="-2">candidate</tspan><tspan dy="-8" dx="5"> = </tspan>
+    <tspan class="symbol" dx="5">θ</tspan><tspan class="subscript" dy="8" dx="-2">current</tspan><tspan dy="-8" dx="5"> + </tspan>
+    <tspan class="symbol" dx="5">λ</tspan><tspan dx="3">·Δ</tspan><tspan class="symbol">θ</tspan>
+  </text>
+  
+  <!-- Label -->
+  <text x="175" y="70" text-anchor="middle" style="font-size: 12px; fill: #6c757d;">Vector Space Jump</text>
+</svg>

@@ -1,0 +1,25 @@
+{
+  "standard": {
+    "loss": 0.012322995758027427,
+    "accuracy": 0.155,
+    "time": 49.57806634902954
+  },
+  "vector_space_jump": {
+    "loss": 0.01064453707545725,
+    "accuracy": 0.165,
+    "time": 280.0946249961853
+  },
+  "hypersphere_search": {
+    "loss": 0.002878838586675691,
+    "accuracy": 0.075,
+    "time": 394.9020609855652
+  },
+  "improvements": {
+    "vector_loss_reduction_percent": 13.620540942544734,
+    "vector_accuracy_improvement_points": 1.0000000000000009,
+    "vector_time_overhead_ratio": 5.64956735150418,
+    "hypersphere_loss_reduction_percent": 76.63848431660489,
+    "hypersphere_accuracy_improvement_points": -8.0,
+    "hypersphere_time_overhead_ratio": 7.965257422616183
+  }
+}
