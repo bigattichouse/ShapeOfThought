@@ -2,6 +2,8 @@
 
 An experimental approach to neural network training that treats networks as points in parameter space and applies geometric operations for optimization.
 
+Experiment details at https://bigattichouse.medium.com/shape-of-thought-part-2-llm-coding-assistance-speeding-up-scientific-exploration-94fddd9ce633
+
 ## Overview
 
 This project implements and evaluates geometric optimization methods for neural networks. The approach treats the complete parameter vector as a point in high-dimensional space and applies geometric transformations:
